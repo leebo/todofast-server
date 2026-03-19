@@ -1,13 +1,13 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"os"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
-	_ "github.com/lib/pq"
+	"github.com/leebo/todofast-server/internal/api"
+	"github.com/leebo/todofast-server/internal/database"
 )
 
 var db *sqlx.DB
@@ -18,7 +18,13 @@ func main() {
 	if databaseURL == "" {
 		databaseURL = "postgres://postgres:postgres@localhost:5432/todofast?sslmode=disable"
 	}
-	
+
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		jwtSecret = "dev-secret-change-in-production"
+		log.Println("Warning: Using default JWT secret. Set JWT_SECRET environment variable!")
+	}
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -26,7 +32,8 @@ func main() {
 
 	// Connect to database
 	var err error
-	db, err = sqlx.Connect("postgres", databaseURL)
+	cfg := database.DefaultConfig(databaseURL)
+	db, err = database.Connect(cfg)
 	if err != nil {
 		log.Printf("Warning: Failed to connect to database: %v", err)
 		log.Println("Starting server without database connection...")
@@ -35,30 +42,22 @@ func main() {
 		defer db.Close()
 	}
 
-	// Setup router
-	r := gin.Default()
-	
-	// Health check
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{
-			"status": "ok",
-			"service": "todofast-server",
-		})
-	})
-
-	// API routes
-	api := r.Group("/api")
-	{
-		api.GET("/", func(c *gin.Context) {
-			c.JSON(200, gin.H{
-				"message": "TodoFast API v1",
-			})
-		})
+	// Setup Gin
+	gin.SetMode(gin.ReleaseMode)
+	if os.Getenv("GIN_MODE") == "debug" {
+		gin.SetMode(gin.DebugMode)
 	}
 
+	engine := gin.New()
+	engine.Use(gin.Logger())
+
+	// Setup routes
+	router := api.NewRouter(db, jwtSecret)
+	router.Setup(engine)
+
 	// Start server
-	log.Printf("Server starting on port %s", port)
-	if err := r.Run(":" + port); err != nil {
+	log.Printf("TodoFast Server starting on port %s", port)
+	if err := engine.Run(":" + port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
