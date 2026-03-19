@@ -1,0 +1,11 @@
+{
+  "status": "initialized",
+  "phase": "none",
+  "totalTasks": 0,
+  "completedTasks": 0,
+  "failedTasks": 0,
+  "currentGroup": 0,
+  "parallelWorkers": 3,
+  "startedAt": null,
+  "lastUpdate": null
+}
